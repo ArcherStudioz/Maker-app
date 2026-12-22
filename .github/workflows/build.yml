@@ -12,19 +12,31 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Find the project (unzips it if needed)
+      - name: Find the project
         run: |
-          if [ ! -f settings.gradle ] && ls *.zip >/dev/null 2>&1; then
-            unzip -o -q '*.zip' -d unzipped
+          if [ ! -f settings.gradle ]; then
+            COUNT=$(find . -maxdepth 1 -name '*.zip' | wc -l)
+            if [ "$COUNT" -ne 1 ]; then
+              echo "::error::Keep exactly ONE zip in the repository. Found $COUNT."
+              exit 1
+            fi
+            unzip -o -q ./*.zip -d unzipped
           fi
           FOUND=$(find . -name settings.gradle | head -n 1)
           if [ -z "$FOUND" ]; then
-            echo "::error::No project found. Upload the source ZIP to this repository."
+            echo "::error::No settings.gradle found in the zip."
             exit 1
           fi
           echo "PROJECT=$(dirname "$FOUND")" >> "$GITHUB_ENV"
       - name: Build APK
-        run: gradle -p "$PROJECT" assembleDebug --stacktrace
+        shell: bash
+        run: gradle -p "$PROJECT" assembleDebug 2>&1 | tee build.log
+      - name: SHOW THE ERROR
+        if: failure()
+        run: |
+          [ -f build.log ] || exit 0
+          grep -E '^e:|error:|ERROR' build.log | head -n 30 || true
+          grep -A 12 'What went wrong' build.log | head -n 40 || true
       - uses: actions/upload-artifact@v4
         with:
           name: apk
