@@ -12,9 +12,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle assembleDebug
+      - name: Find the project (unzips it if needed)
+        run: |
+          if [ ! -f settings.gradle ] && ls *.zip >/dev/null 2>&1; then
+            unzip -o -q '*.zip' -d unzipped
+          fi
+          FOUND=$(find . -name settings.gradle | head -n 1)
+          if [ -z "$FOUND" ]; then
+            echo "::error::No project found. Upload the source ZIP to this repository."
+            exit 1
+          fi
+          echo "PROJECT=$(dirname "$FOUND")" >> "$GITHUB_ENV"
+      - name: Build APK
+        run: gradle -p "$PROJECT" assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: app/build/outputs/apk/debug/*.apk
-          
+          path: '**/build/outputs/apk/debug/*.apk'
+          if-no-files-found: error
